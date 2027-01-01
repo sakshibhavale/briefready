@@ -1,200 +1,215 @@
-(() => {
-  "use strict";
+const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
+const REQUEST_TIMEOUT_MS = 4500;
 
-  // ---------------------------------------------------------------------------
-  // 1. Constants, Default Vague Terms & Example Briefs
-  // ---------------------------------------------------------------------------
-  const DEFAULT_VAGUE_TERMS = [
-    "modern", "clean", "simple", "nice", "great", "awesome", "cool",
-    "fast", "asap", "soon", "quick", "easy", "user-friendly", "intuitive",
-    "professional", "sleek", "premium", "affordable", "reasonable",
-    "flexible", "scalable", "etc", "stuff", "things", "something like"
-  ];
+const TEMPLATE_GUIDANCE = {
+  general: "Standard software/digital project scoping.",
+  "web-dev":
+    "Focus closely on pages/routes, responsive breakpoints, CMS/hosting, SEO, domain ownership, and browser support.",
+  "mobile-app":
+    "Focus closely on platforms (iOS/Android), authentication, offline support, push notifications, APIs, and App Store/Play Store publishing.",
+  branding:
+    "Focus closely on brand deliverables (logo, palette, typography, guidelines), file formats (SVG/PNG/Figma), usage rights, and revision rounds."
+};
 
-  const EXAMPLES = {
-    website: {
-      template: "web-dev",
-      text: "Hi! We need a modern, clean website for our boutique coffee roastery in Pune. It should look premium and be super easy to use. We want a home page, about us, and a menu/shop section where customers can order beans online. Need it launched ASAP before next month's festival. Let's keep the budget reasonable."
-    },
-    mobile: {
-      template: "mobile-app",
-      text: "Looking to build a simple mobile app for college students to track attendance and share notes. Should work smoothly and have a cool UI. Students should be able to log in with college email, upload PDFs, and get reminders. We haven't finalized the budget yet, maybe around 40k-50k INR, and we want it live in 6 weeks."
-    },
-    ecommerce: {
-      template: "web-dev",
-      text: "We want to redesign our existing handmade jewelry store to make it look more professional and fast. Currently checkout is confusing. We need product filtering by price and material, Razorpay payment integration, and WhatsApp order notifications. We already have all product photos ready. Target launch is 15 February. Budget is 60,000 INR."
-    },
-    branding: {
-      template: "branding",
-      text: "Starting a new eco-friendly skincare brand called Verdant. We need a fresh, minimalist logo and complete brand identity that feels trustworthy and luxurious. Need colors, fonts, and packaging stuff for Instagram and boxes. Would love to see some concepts soon!"
+function verifyQuotes(reviewList, originalText) {
+  const lowerOriginal = originalText.toLowerCase();
+  return (Array.isArray(reviewList) ? reviewList : []).map((item) => {
+    const rawQuote = typeof item.quote === "string" ? item.quote.trim() : "";
+    if (!rawQuote || item.status === "Missing") {
+      return { ...item, quote: "", verified: item.status === "Missing" };
     }
-  };
-
-  const BRIEF_FIELDS = [
-    { key: "projectGoal", label: "Project Goal", reviewField: "Project Goal" },
-    { key: "targetUsers", label: "Target Users", reviewField: "Target Users" },
-    { key: "confirmedFeatures", label: "Pages & Features", reviewField: "Pages & Features" },
-    { key: "designStyle", label: "Design & Style", reviewField: "Design & Style" },
-    { key: "contentOwnership", label: "Content & Assets", reviewField: "Content & Assets" },
-    { key: "timeline", label: "Timeline", reviewField: "Timeline" },
-    { key: "budget", label: "Budget", reviewField: "Budget" },
-    { key: "definitionOfDone", label: "Definition of Done", reviewField: "Definition of Done" }
-  ];
-
-  // ---------------------------------------------------------------------------
-  // 2. Application State
-  // ---------------------------------------------------------------------------
-  const state = {
-    template: "general",
-    customVagueTerms: JSON.parse(localStorage.getItem("br_custom_terms") || "[]"),
-    analysis: null, // { review, brief, deliverables, questions, readinessScore, meta }
-    deliverables: [], // [{ text, done }]
-    activeTab: "review",
-    isAnalyzing: false
-  };
-
-  // ---------------------------------------------------------------------------
-  // 3. DOM Elements Helper
-  // ---------------------------------------------------------------------------
-  const $ = (id) => document.getElementById(id);
-
-  const els = {
-    themeToggle: $("themeToggle"),
-    engineBadge: $("engineBadge"),
-    clientInput: $("clientInput"),
-    charCount: $("charCount"),
-    analyzeBtn: $("analyzeBtn"),
-    clearBtn: $("clearBtn"),
-    customTermInput: $("customTermInput"),
-    addTermBtn: $("addTermBtn"),
-    customTermsList: $("customTermsList"),
-    highlightBox: $("highlightBox"),
-    vagueCount: $("vagueCount"),
-    emptyState: $("emptyState"),
-    loadingState: $("loadingState"),
-    resultsArea: $("resultsArea"),
-    readinessScoreValue: $("readinessScoreValue"),
-    readinessBarFill: $("readinessBarFill"),
-    readinessSummary: $("readinessSummary"),
-    copyEmailBtn: $("copyEmailBtn"),
-    exportMdBtn: $("exportMdBtn"),
-    exportPdfBtn: $("exportPdfBtn"),
-    reviewList: $("reviewList"),
-    briefForm: $("briefForm"),
-    deliverablesList: $("deliverablesList"),
-    newDeliverableInput: $("newDeliverableInput"),
-    addDeliverableBtn: $("addDeliverableBtn"),
-    questionsList: $("questionsList"),
-    toastContainer: $("toastContainer")
-  };
-
-  // ---------------------------------------------------------------------------
-  // 4. Utilities
-  // ---------------------------------------------------------------------------
-  function escapeHtml(str = "") {
-    return String(str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
-  function escapeRegex(str = "") {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  }
-
-  function showToast(message, type = "info") {
-    if (!els.toastContainer) return;
-    const toast = document.createElement("div");
-    toast.className = `toast toast-${type}`;
-    toast.textContent = message;
-    els.toastContainer.appendChild(toast);
-    requestAnimationFrame(() => toast.classList.add("show"));
-    setTimeout(() => {
-      toast.classList.remove("show");
-      setTimeout(() => toast.remove(), 250);
-    }, 2800);
-  }
-
-  function getAllVagueTerms() {
-    const merged = new Set([
-      ...DEFAULT_VAGUE_TERMS,
-      ...state.customVagueTerms.map((t) => t.toLowerCase())
-    ]);
-    return Array.from(merged).sort((a, b) => b.length - a.length);
-  }
-
-  // ---------------------------------------------------------------------------
-  // 5. Theme Management
-  // ---------------------------------------------------------------------------
-  function initTheme() {
-    const saved = localStorage.getItem("br_theme") || "light";
-    document.documentElement.setAttribute("data-theme", saved);
-    updateThemeIcon(saved);
-  }
-
-  function toggleTheme() {
-    const current = document.documentElement.getAttribute("data-theme") || "light";
-    const next = current === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
-    localStorage.setItem("br_theme", next);
-    updateThemeIcon(next);
-  }
-
-  function updateThemeIcon(theme) {
-    if (!els.themeToggle) return;
-    els.themeToggle.textContent = theme === "dark" ? "☀️ Light" : "🌙 Dark";
-  }
-
-  // ---------------------------------------------------------------------------
-  // 6. Vague Term Highlighting & Custom Rules
-  // ---------------------------------------------------------------------------
-  function renderCustomTerms() {
-    if (!els.customTermsList) return;
-    if (state.customVagueTerms.length === 0) {
-      els.customTermsList.innerHTML = `<span class="muted-hint">No custom terms added yet.</span>`;
-      return;
+    const idx = lowerOriginal.indexOf(rawQuote.toLowerCase());
+    if (idx !== -1) {
+      const exactMatch = originalText.slice(idx, idx + rawQuote.length);
+      return { ...item, quote: exactMatch, verified: true };
     }
-    els.customTermsList.innerHTML = state.customVagueTerms
-      .map(
-        (term) => `
-        <span class="term-chip">
-          ${escapeHtml(term)}
-          <button type="button" class="remove-term-btn" data-term="${escapeHtml(term)}" aria-label="Remove ${escapeHtml(term)}">×</button>
-        </span>`
-      )
-      .join("");
+    return { ...item, quote: "", verified: false };
+  });
+}
+
+function calculateReadinessScore(reviewList) {
+  if (!Array.isArray(reviewList) || reviewList.length === 0) return 0;
+  let points = 0;
+  for (const item of reviewList) {
+    if (item.status === "Confirmed") points += 1;
+    else if (item.status === "Unclear") points += 0.4;
+  }
+  return Math.round((points / reviewList.length) * 100);
+}
+
+async function callGeminiModel({ model, apiKey, prompt, expectJson = true }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  const generationConfig = { temperature: 0.1 };
+  if (expectJson) {
+    generationConfig.responseMimeType = "application/json";
   }
 
-  function addCustomTerm() {
-    const raw = (els.customTermInput?.value || "").trim().toLowerCase();
-    if (!raw) return;
-    if (state.customVagueTerms.includes(raw) || DEFAULT_VAGUE_TERMS.includes(raw)) {
-      showToast(`"${raw}" is already tracked.`, "info");
-      els.customTermInput.value = "";
-      return;
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig
+      }),
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      const errBody = await response.text();
+      return { ok: false, status: response.status, error: errBody };
     }
-    state.customVagueTerms.push(raw);
-    localStorage.setItem("br_custom_terms", JSON.stringify(state.customVagueTerms));
-    els.customTermInput.value = "";
-    renderCustomTerms();
-    updateHighlightPreview();
-    showToast(`Added custom vague term: "${raw}"`, "success");
+
+    const data = await response.json();
+    const rawOutput = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    if (!expectJson) {
+      return { ok: true, data: rawOutput, model };
+    }
+    const cleaned = rawOutput.replace(/```json|```/g, "").trim();
+    const parsed = JSON.parse(cleaned);
+    return { ok: true, data: parsed, model };
+  } catch (err) {
+    return {
+      ok: false,
+      status: err.name === "AbortError" ? 504 : 500,
+      error: err.message
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export default async function handler(req, res) {
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+
+  // Browser health-check: visit /api/analyze directly to test key & model
+  if (req.method === "GET") {
+    if (!apiKey) {
+      return res.status(200).json({
+        ok: false,
+        hasApiKey: false,
+        message: "GEMINI_API_KEY is missing in Vercel Environment Variables."
+      });
+    }
+    const test = await callGeminiModel({
+      model: MODELS[0],
+      apiKey,
+      prompt: "Reply with the single word: OK",
+      expectJson: false
+    });
+    return res.status(200).json({
+      ok: test.ok,
+      hasApiKey: true,
+      keyLength: apiKey.length,
+      modelTested: MODELS[0],
+      status: test.ok ? 200 : test.status,
+      replyOrError: test.ok ? test.data : test.error
+    });
   }
 
-  function removeCustomTerm(term) {
-    state.customVagueTerms = state.customVagueTerms.filter((t) => t !== term);
-    localStorage.setItem("br_custom_terms", JSON.stringify(state.customVagueTerms));
-    renderCustomTerms();
-    updateHighlightPreview();
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed" });
   }
 
-  function updateHighlightPreview() {
-    const text = els.clientInput?.value || "";
-    if (els.charCount) els.charCount.textContent = `${text.length} / 8,000`;
+  let body = req.body;
+  if (typeof body === "string") {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return res.status(400).json({ error: "Invalid JSON payload." });
+    }
+  }
 
-    if (!els.highlightBox) return;
-    if (!text.trim()) {
-      els.highlightBox.innerHTML = `<span class="muted-hint">Vague or subjective terms will be highlighted here automatically...</span>`;
-      if (els.vagueCount) els.vagueCount.textContent = "0 vague
+  const { text, template = "general", customVagueTerms = [] } = body || {};
+
+  if (!text || typeof text !== "string" || !text.trim()) {
+    return res.status(400).json({ error: "Client request text is required." });
+  }
+
+  if (text.length > 8000) {
+    return res.status(400).json({ error: "Client request is too long (max 8,000 characters)." });
+  }
+
+  if (!apiKey) {
+    return res.status(500).json({ error: "GEMINI_API_KEY is not configured in Vercel." });
+  }
+
+  const templateNote = TEMPLATE_GUIDANCE[template] || TEMPLATE_GUIDANCE.general;
+  const extraVague =
+    Array.isArray(customVagueTerms) && customVagueTerms.length > 0
+      ? `Also specifically watch for and flag these custom vague terms if present: ${customVagueTerms.slice(0, 20).join(", ")}.`
+      : "";
+
+  const prompt = `You are BriefReady, a strict, source-grounded project brief reviewer.
+Project Context: ${templateNote}
+${extraVague}
+
+Analyze the following raw client project request.
+
+STRICT RULES:
+1. NEVER invent, assume, or hallucinate any detail not explicitly written in the client text.
+2. For every "Confirmed" or "Unclear" item in "review", the "quote" MUST be an EXACT verbatim substring copied character-for-character from the client text. If "Missing", set "quote" to "".
+3. In "brief", ONLY fill in facts explicitly confirmed in the client text. For anything unstated or vague, write exactly "To be confirmed".
+4. Return ONLY valid JSON matching this exact structure (no markdown fences, no extra text):
+{
+  "review": [
+    {
+      "field": "Project Goal | Target Users | Pages & Features | Design & Style | Content & Assets | Timeline | Budget | Definition of Done",
+      "status": "Confirmed | Unclear | Missing",
+      "detail": "Short factual explanation",
+      "quote": "Exact verbatim substring from client text or empty string"
+    }
+  ],
+  "brief": {
+    "projectGoal": "Confirmed goal or To be confirmed",
+    "targetUsers": "Confirmed users or To be confirmed",
+    "confirmedFeatures": "Confirmed features or To be confirmed",
+    "designStyle": "Confirmed style or To be confirmed",
+    "contentOwnership": "Confirmed ownership or To be confirmed",
+    "timeline": "Confirmed date or To be confirmed",
+    "budget": "Confirmed budget or To be confirmed",
+    "definitionOfDone": "Confirmed criteria or To be confirmed"
+  },
+  "deliverables": ["List of confirmed deliverables or 'To be confirmed' items"],
+  "questions": [
+    {
+      "priority": "High | Medium",
+      "question": "Clear, polite clarifying question for the client"
+    }
+  ]
+}
+
+CLIENT REQUEST:
+"""
+${text}
+"""`;
+
+  const errors = [];
+  for (const model of MODELS) {
+    const result = await callGeminiModel({ model, apiKey, prompt, expectJson: true });
+    if (result.ok) {
+      const verifiedReview = verifyQuotes(result.data.review, text);
+      const readinessScore = calculateReadinessScore(verifiedReview);
+
+      return res.status(200).json({
+        ...result.data,
+        review: verifiedReview,
+        readinessScore,
+        meta: {
+          engine: "gemini",
+          model: result.model,
+          template
+        }
+      });
+    }
+    errors.push({ model, status: result.status, error: result.error });
+  }
+
+  return res.status(502).json({
+    error: "Gemini API failed across all models",
+    diagnostics: errors
+  });
+}
