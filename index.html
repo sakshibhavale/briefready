@@ -1,116 +1,183 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BriefReady — Project Brief Review</title>
+  <title>BriefReady — AI Client Brief Reviewer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Top Navigation Header -->
   <header class="topbar">
     <div class="brand">
-      <span class="logo-dot"></span>
+      <div class="brand-logo">BR</div>
       <div>
         <h1>BriefReady</h1>
-        <p>Evidence-backed project brief review — zero silent assumptions</p>
+        <p class="brand-sub">Source-grounded client brief reviewer</p>
       </div>
     </div>
     <div class="topbar-actions">
-      <span class="badge-privacy">Private · In-Session Only</span>
+      <span id="engineBadge" class="engine-badge">● Ready</span>
+      <button type="button" id="themeToggle" class="btn btn-ghost">🌙 Dark</button>
     </div>
   </header>
 
-  <main class="container">
-    <!-- Input Section -->
-    <section class="card input-section">
-      <div class="section-head">
-        <h2>1. Paste Raw Client Request</h2>
-        <div class="sample-btns">
-          <span class="label-muted">Try an example:</span>
-          <button type="button" class="btn-chip" data-sample="website">Vague Website</button>
-          <button type="button" class="btn-chip" data-sample="app">Mobile App</button>
-          <button type="button" class="btn-chip" data-sample="redesign">E-commerce Redesign</button>
+  <!-- Main Split-Screen Workspace -->
+  <main class="workspace">
+    <!-- LEFT PANE: Raw Client Input & Rules -->
+    <section class="panel input-panel">
+      <div class="panel-header">
+        <div>
+          <h2>1. Raw Client Request</h2>
+          <p class="panel-sub">Paste any messy email, WhatsApp message, or discovery note.</p>
+        </div>
+        <span id="charCount" class="char-count">0 / 8,000</span>
+      </div>
+
+      <!-- Industry Templates -->
+      <div class="control-group">
+        <label class="group-label">Industry Template</label>
+        <div class="pill-row">
+          <button type="button" class="template-pill active" data-template="general">General</button>
+          <button type="button" class="template-pill" data-template="web-dev">Web Dev</button>
+          <button type="button" class="template-pill" data-template="mobile-app">Mobile App</button>
+          <button type="button" class="template-pill" data-template="branding">Branding</button>
         </div>
       </div>
 
+      <!-- Example Briefs -->
+      <div class="control-group">
+        <label class="group-label">Quick Examples</label>
+        <div class="pill-row">
+          <button type="button" class="example-btn" data-example="website">Vague Website</button>
+          <button type="button" class="example-btn" data-example="mobile">Mobile App</button>
+          <button type="button" class="example-btn" data-example="ecommerce">E-commerce</button>
+          <button type="button" class="example-btn" data-example="branding">Branding</button>
+        </div>
+      </div>
+
+      <!-- Textarea -->
       <textarea
         id="clientInput"
-        rows="5"
-        placeholder="Paste a client WhatsApp message, Slack note, or short email here... e.g., 'Hey, we need a modern website for our bakery ASAP. Keep it simple and clean, with a menu and contact form. Let us know when you can start!'"
+        class="client-textarea"
+        rows="7"
+        placeholder="Paste the client's raw request here (e.g., 'We need a modern, clean website ASAP for a reasonable budget...')"
       ></textarea>
 
-      <div class="input-footer">
-        <span id="statusText" class="status-text">Ready to analyze. Every quote is verified against the original text.</span>
-        <div class="btn-group">
-          <button type="button" id="clearBtn" class="btn-secondary">Clear</button>
-          <button type="button" id="analyzeBtn" class="btn-primary">Analyze Request</button>
+      <!-- Action Buttons -->
+      <div class="action-row">
+        <button type="button" id="analyzeBtn" class="btn btn-primary">Analyze Brief</button>
+        <button type="button" id="clearBtn" class="btn btn-secondary">Clear</button>
+      </div>
+
+      <!-- Live Vague-Term Highlight Preview -->
+      <div class="subcard">
+        <div class="subcard-head">
+          <span class="group-label">Live Vague-Term Scanner</span>
+          <span id="vagueCount" class="vague-counter">0 vague terms</span>
         </div>
+        <div id="highlightBox" class="highlight-box">
+          <span class="muted-hint">Vague or subjective terms will be highlighted here automatically...</span>
+        </div>
+      </div>
+
+      <!-- Custom Vague-Term Rules -->
+      <div class="subcard">
+        <div class="subcard-head">
+          <span class="group-label">Custom Vague-Term Rules</span>
+        </div>
+        <div class="inline-form">
+          <input
+            type="text"
+            id="customTermInput"
+            placeholder="Add custom word (e.g., seamless, viral)..."
+          />
+          <button type="button" id="addTermBtn" class="btn btn-secondary">Add</button>
+        </div>
+        <div id="customTermsList" class="terms-list"></div>
       </div>
     </section>
 
-    <!-- Results Workspace (Hidden until analyzed) -->
-    <section id="workspace" class="workspace hidden">
-      <!-- Left: Original Request with Vague-Term Highlights -->
-      <div class="card panel-left">
-        <div class="section-head">
-          <h2>Original Client Text</h2>
-          <span id="vagueCountBadge" class="pill pill-unclear">0 vague terms</span>
-        </div>
-        <div id="highlightedOriginal" class="original-box"></div>
-        <div id="vagueTermsList" class="vague-list"></div>
-        <div class="verify-note" id="verificationSummary"></div>
+    <!-- RIGHT PANE: Structured Analysis & Exports -->
+    <section class="panel output-panel">
+      <!-- Empty State -->
+      <div id="emptyState" class="empty-state">
+        <div class="empty-icon">📋</div>
+        <h3>No Brief Analyzed Yet</h3>
+        <p>Select a quick example or paste a client message on the left, then click <strong>Analyze Brief</strong> to uncover missing requirements and generate client questions.</p>
       </div>
 
-      <!-- Right: Structured Review, Editable Brief & Questions -->
-      <div class="panel-right">
-        <!-- Tabs -->
-        <div class="tabs">
-          <button type="button" class="tab active" data-tab="review">Structured Review</button>
-          <button type="button" class="tab" data-tab="brief">Editable Brief & Checklist</button>
-          <button type="button" class="tab" data-tab="questions">Client Questions</button>
+      <!-- Loading Skeleton -->
+      <div id="loadingState" class="loading-state" hidden>
+        <div class="spinner"></div>
+        <h3>Analyzing Client Request...</h3>
+        <p>Verifying verbatim quotes and checking for missing scope details.</p>
+      </div>
+
+      <!-- Results Area -->
+      <div id="resultsArea" class="results-area" hidden>
+        <!-- Readiness Score + Export Toolbar -->
+        <div class="results-top">
+          <div class="readiness-box">
+            <div class="readiness-head">
+              <span class="group-label">Brief Readiness Score</span>
+              <strong id="readinessScoreValue" class="score-num">0%</strong>
+            </div>
+            <div class="progress-track">
+              <div id="readinessBarFill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <p id="readinessSummary" class="readiness-summary"></p>
+          </div>
+
+          <div class="export-bar">
+            <button type="button" id="copyEmailBtn" class="btn btn-secondary btn-sm">✉️ Copy Email</button>
+            <button type="button" id="exportMdBtn" class="btn btn-secondary btn-sm">⬇️ Markdown</button>
+            <button type="button" id="exportPdfBtn" class="btn btn-primary btn-sm">📄 Export PDF</button>
+          </div>
         </div>
 
-        <!-- Tab 1: Confirmed / Unclear / Missing -->
-        <div id="tab-review" class="card tab-content active">
-          <div class="summary-strip">
-            <span id="countConfirmed" class="pill pill-confirmed">0 Confirmed</span>
-            <span id="countUnclear" class="pill pill-unclear">0 Unclear</span>
-            <span id="countMissing" class="pill pill-missing">0 Missing</span>
-          </div>
-          <div id="reviewItems" class="review-list"></div>
+        <!-- Tabs Navigation -->
+        <div class="tabs-nav" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="review">Structured Review</button>
+          <button type="button" class="tab-btn" data-tab="brief">Editable Brief</button>
+          <button type="button" class="tab-btn" data-tab="checklist">Deliverables</button>
+          <button type="button" class="tab-btn" data-tab="questions">Client Questions</button>
         </div>
 
-        <!-- Tab 2: Editable Brief & Deliverables Checklist -->
-        <div id="tab-brief" class="card tab-content">
-          <div class="section-head">
-            <h3>Editable Draft Brief</h3>
-            <button type="button" id="copyBriefBtn" class="btn-secondary btn-sm">Copy Brief</button>
-          </div>
-          <p class="hint">Only confirmed facts are filled in. Unresolved fields stay marked <strong>"To be confirmed"</strong>. Click any field to edit.</p>
-          <div id="editableBrief" class="brief-form"></div>
-
-          <div class="divider"></div>
-          <h3>Deliverables Checklist</h3>
-          <ul id="deliverablesList" class="checklist"></ul>
+        <!-- Tab 1: Structured Review -->
+        <div id="tab-review" class="tab-panel">
+          <div id="reviewList" class="review-list"></div>
         </div>
 
-        <!-- Tab 3: Prioritised Client Questions -->
-        <div id="tab-questions" class="card tab-content">
-          <div class="section-head">
-            <h3>Prioritised Clarifying Questions</h3>
-            <button type="button" id="copyQuestionsBtn" class="btn-primary btn-sm">Copy Questions for Client</button>
+        <!-- Tab 2: Editable Brief -->
+        <div id="tab-brief" class="tab-panel" hidden>
+          <p class="tab-hint">Edit any <strong>To be confirmed</strong> field below — your Readiness Score updates live.</p>
+          <div id="briefForm" class="brief-form"></div>
+        </div>
+
+        <!-- Tab 3: Deliverables Checklist -->
+        <div id="tab-checklist" class="tab-panel" hidden>
+          <div class="inline-form checklist-add">
+            <input type="text" id="newDeliverableInput" placeholder="Add a deliverable item..." />
+            <button type="button" id="addDeliverableBtn" class="btn btn-secondary">Add</button>
           </div>
-          <p class="hint">Send these directly to your client before quoting or starting work.</p>
-          <ol id="questionsList" class="questions-list"></ol>
+          <ul id="deliverablesList" class="deliverables-list"></ul>
+        </div>
+
+        <!-- Tab 4: Client Questions -->
+        <div id="tab-questions" class="tab-panel" hidden>
+          <div id="questionsList" class="questions-list"></div>
         </div>
       </div>
     </section>
   </main>
 
-  <footer class="footer">
-    Built by <strong>Team Sakshii</strong> (Sakshi Dilip Bhavale) · BriefReady · All quotes programmatically verified.
-  </footer>
+  <!-- Toast Notifications -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js" defer></script>
 </body>
 </html>
