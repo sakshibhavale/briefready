@@ -1,5 +1,5 @@
 /* ==========================================================================
-   BriefReady — Premium Light Editorial Theme (NeuraViz-Inspired)
+   BriefReady — Premium Light Editorial Theme
    ========================================================================== */
 :root {
   --bg: #f6f7f9;
@@ -53,7 +53,6 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-
 html { scroll-behavior: smooth; }
 
 body {
@@ -69,13 +68,13 @@ body {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(246, 247, 249, 0.85);
+  background: rgba(246, 247, 249, 0.88);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
 
 [data-theme="dark"] .topbar {
-  background: rgba(15, 20, 25, 0.85);
+  background: rgba(15, 20, 25, 0.88);
 }
 
 .topbar-inner {
@@ -100,11 +99,7 @@ body {
 .brand-name { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; }
 .brand-tag { font-size: 0.62rem; font-weight: 600; letter-spacing: 0.1em; color: var(--text-muted); }
 
-.nav-links {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-}
+.nav-links { display: flex; align-items: center; gap: 1.5rem; }
 
 .nav-links a {
   text-decoration: none;
@@ -152,14 +147,8 @@ body {
   margin-bottom: 1.75rem;
 }
 
-.container {
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 0 1.25rem;
-}
-
-main.container { padding-bottom: 4rem; }
-
+.container { max-width: 980px; margin: 0 auto; padding: 0 1.25rem; }
+main.container { padding-bottom: 3rem; }
 .hero-copy { max-width: 680px; }
 
 .eyebrow {
@@ -180,10 +169,7 @@ main.container { padding-bottom: 4rem; }
   margin-bottom: 1rem;
 }
 
-.serif-accent {
-  font-style: italic;
-  color: var(--accent);
-}
+.serif-accent { font-style: italic; color: var(--accent); }
 
 .hero-lead {
   font-size: 0.98rem;
@@ -194,12 +180,7 @@ main.container { padding-bottom: 4rem; }
 
 .hero-lead strong { color: var(--text); }
 
-.hero-cta-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1.25rem;
-}
+.hero-cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; }
 
 .hero-text-link {
   font-size: 0.85rem;
@@ -579,6 +560,25 @@ input[type="text"]:focus, .brief-field textarea:focus { border-color: var(--acce
 .how-card h3 { font-size: 0.98rem; margin-bottom: 0.35rem; }
 .how-card p { font-size: 0.84rem; color: var(--text-muted); }
 
+/* Footer */
+.site-footer {
+  border-top: 1px solid var(--border);
+  padding: 1.5rem 1.25rem;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.site-footer strong { color: var(--text); }
+
+.site-footer a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.site-footer a:hover { text-decoration: underline; }
+
 .muted { color: var(--text-muted); }
 .small-text { font-size: 0.84rem; }
 
@@ -607,7 +607,8 @@ input[type="text"]:focus, .brief-field textarea:focus { border-color: var(--acce
 
 @media print {
   .topbar, .hero-band, .prompt-card, .examples-section, .scanner-grid,
-  .export-actions, .tabs-bar, .inline-form, .icon-remove-btn, .how-section, .toast-container { display: none !important; }
+  .export-actions, .tabs-bar, .inline-form, .icon-remove-btn, .how-section,
+  .site-footer, .toast-container { display: none !important; }
   .results-card { border: none; box-shadow: none; }
   .tab-panel { display: block !important; margin-bottom: 1.25rem; }
 }
