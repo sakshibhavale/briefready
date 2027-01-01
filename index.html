@@ -7,24 +7,71 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
-</head>
-<body>
-  <!-- Minimal Topbar with Eagle Logo -->
-  <header class="topbar">
-    <div class="brand">
-      <svg class="eagle-logo" width="30" height="30" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="BriefReady Eagle Logo">
-        <defs>
-          <linearGradient id="eagleGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#4285f4"/>
-            <stop offset="50%" stop-color="#9b72cb"/>
-            <stop offset="100%" stop-color="#d96570"/>
-          </linearGradient>
-        </defs>
-        <path d="M54 14C44 14 37 19 32 26C27 19 20 14 10 14C13 22 18 28 24 31C18 33 13 38 10 44C18 42 24 39 28 36L32 52L36 36C40 39 46 42 54 44C51 38 46 33 40 31C46 28 51 22 54 14Z" fill="url(#eagleGrad)"/>
-        <path d="M32 10L36 18H28L32 10Z" fill="url(#eagleGrad)"/>
-      </svg>
-      <span class="brand-name">BriefReady</span>
-    </div>
-    <div class="topbar-right">
-      <span id="engineBadge" class="engine-
+  <style>
+    :root {
+      --bg: #f0f4f9;
+      --surface: #ffffff;
+      --surface-hover: #f8fafd;
+      --input-bg: #f8fafc;
+      --border: #dde3ea;
+      --text: #1f1f1f;
+      --text-muted: #5f6368;
+      --accent: #1a73e8;
+      --accent-hover: #1557b0;
+      --btn-text: #ffffff;
+      --gradient: linear-gradient(90deg, #4285f4, #9b72cb, #d96570);
+      --green: #137333;
+      --green-bg: #e6f4ea;
+      --amber: #b06000;
+      --amber-bg: #fef7e0;
+      --red: #c5221f;
+      --red-bg: #fce8e6;
+      --radius: 18px;
+      --radius-sm: 10px;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+    }
+
+    [data-theme="dark"] {
+      --bg: #131314;
+      --surface: #1e1f20;
+      --surface-hover: #282a2c;
+      --input-bg: #131314;
+      --border: #333537;
+      --text: #e3e3e3;
+      --text-muted: #9aa0a6;
+      --accent: #8ab4f8;
+      --accent-hover: #aecbfa;
+      --btn-text: #131314;
+      --gradient: linear-gradient(90deg, #8ab4f8, #c58af9, #f28b82);
+      --green: #81c995;
+      --green-bg: rgba(129, 201, 149, 0.14);
+      --amber: #fdd663;
+      --amber-bg: rgba(253, 214, 99, 0.15);
+      --red: #f28b82;
+      --red-bg: rgba(242, 139, 130, 0.15);
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 1.25rem;
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap
