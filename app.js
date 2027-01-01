@@ -47,7 +47,8 @@
   };
 
   const $ = (id) => document.getElementById(id);
-  const esc = (s = "") => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const esc = (s = "") =>
+    String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const escRe = (s = "") => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
   function toast(msg) {
@@ -58,11 +59,36 @@
     el.textContent = msg;
     box.appendChild(el);
     requestAnimationFrame(() => el.classList.add("show"));
-    setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 220); }, 2500);
+    setTimeout(() => {
+      el.classList.remove("show");
+      setTimeout(() => el.remove(), 220);
+    }, 2500);
+  }
+
+  function copyText(text, successMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+    } else {
+      fallbackCopy(text, successMsg);
+    }
+  }
+
+  function fallbackCopy(text, successMsg) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      toast(successMsg);
+    } catch {
+      toast("Copy failed — please select and copy manually.");
+    }
+    ta.remove();
   }
 
   function initTheme() {
-    const t = localStorage.getItem("br_theme") || "dark";
+    const t = localStorage.getItem("br_theme_v2") || "light";
     document.documentElement.setAttribute("data-theme", t);
     if ($("themeToggle")) $("themeToggle").textContent = t === "dark" ? "☀️ Light" : "🌙 Dark";
   }
@@ -70,7 +96,7 @@
   $("themeToggle")?.addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
-    localStorage.setItem("br_theme", next);
+    localStorage.setItem("br_theme_v2", next);
     $("themeToggle").textContent = next === "dark" ? "☀️ Light" : "🌙 Dark";
   });
 
@@ -86,6 +112,23 @@
       .join("");
   }
 
+  function addCustomTerm() {
+    const input = $("customTermInput");
+    const v = (input?.value || "").trim().toLowerCase();
+    if (!v) return;
+    if (state.customTerms.includes(v) || DEFAULT_VAGUE.includes(v)) {
+      toast(`"${v}" is already tracked.`);
+      input.value = "";
+      return;
+    }
+    state.customTerms.push(v);
+    localStorage.setItem("br_custom_terms", JSON.stringify(state.customTerms));
+    input.value = "";
+    renderCustomTerms();
+    updateScanner();
+    toast(`Added "${v}"`);
+  }
+
   function updateScanner() {
     const text = $("clientInput")?.value || "";
     if ($("charCount")) $("charCount").textContent = `${text.length} / 8,000`;
@@ -98,20 +141,34 @@
     const all = Array.from(new Set([...DEFAULT_VAGUE, ...state.customTerms])).sort((a, b) => b.length - a.length);
     const re = new RegExp(`\\b(${all.map(escRe).join("|")})\\b`, "gi");
     let n = 0;
-    $("highlightBox").innerHTML = esc(text).replace(re, (m) => { n++; return `<mark class="vague-mark">${m}</mark>`; }).replace(/\n/g, "<br>");
+    $("highlightBox").innerHTML = esc(text)
+      .replace(re, (m) => {
+        n++;
+        return `<mark class="vague-mark">${m}</mark>`;
+      })
+      .replace(/\n/g, "<br>");
     if ($("vagueCount")) $("vagueCount").textContent = `${n} vague ${n === 1 ? "term" : "terms"}`;
   }
 
   function calcScore(rev) {
     if (!rev || !rev.length) return 0;
     let p = 0;
-    rev.forEach((r) => { if (r.status === "Confirmed") p += 1; else if (r.status === "Unclear") p += 0.4; });
+    rev.forEach((r) => {
+      if (r.status === "Confirmed") p += 1;
+      else if (r.status === "Unclear") p += 0.4;
+    });
     return Math.round((p / rev.length) * 100);
   }
 
   function runFallback(text, template) {
     const sents = text.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
-    const find = (re) => { for (const s of sents) { const m = s.match(re); if (m) return { s: s.trim(), m: m[0] }; } return null; };
+    const find = (re) => {
+      for (const s of sents) {
+        const m = s.match(re);
+        if (m) return { s: s.trim(), m: m[0] };
+      }
+      return null;
+    };
 
     const goal = find(/\b(build|create|redesign|website|app|store|brand|logo|launch)\b/i);
     const users = find(/\b(customers?|students?|users?|clients?|buyers?|shoppers?)\b/i);
@@ -136,11 +193,20 @@
       { field: "Definition of Done", status: done ? "Unclear" : "Missing", detail: done ? "Launch mentioned, but sign-off criteria missing." : "No acceptance criteria or revision limits defined.", quote: done ? done.s : "", verified: Boolean(done) }
     ];
 
-    const val = (f) => { const r = review.find((x) => x.field === f); return r && r.status === "Confirmed" ? r.quote : "To be confirmed"; };
+    const val = (f) => {
+      const r = review.find((x) => x.field === f);
+      return r && r.status === "Confirmed" ? r.quote : "To be confirmed";
+    };
+
     const brief = {
-      projectGoal: val("Project Goal"), targetUsers: val("Target Users"), confirmedFeatures: val("Pages & Features"),
-      designStyle: val("Design & Style"), contentOwnership: val("Content & Assets"), timeline: val("Timeline"),
-      budget: val("Budget"), definitionOfDone: val("Definition of Done")
+      projectGoal: val("Project Goal"),
+      targetUsers: val("Target Users"),
+      confirmedFeatures: val("Pages & Features"),
+      designStyle: val("Design & Style"),
+      contentOwnership: val("Content & Assets"),
+      timeline: val("Timeline"),
+      budget: val("Budget"),
+      definitionOfDone: val("Definition of Done")
     };
 
     const deliverables = [];
@@ -161,17 +227,22 @@
       "Definition of Done": "What are the final sign-off criteria and included revision rounds?"
     };
 
-    const questions = review.filter((r) => r.status !== "Confirmed").map((r) => ({
-      priority: ["Budget", "Timeline", "Pages & Features", "Project Goal"].includes(r.field) ? "High" : "Medium",
-      question: qMap[r.field]
-    }));
+    const questions = review
+      .filter((r) => r.status !== "Confirmed")
+      .map((r) => ({
+        priority: ["Budget", "Timeline", "Pages & Features", "Project Goal"].includes(r.field) ? "High" : "Medium",
+        question: qMap[r.field]
+      }));
 
     return { review, brief, deliverables, questions, readinessScore: calcScore(review) };
   }
 
   async function analyzeBrief() {
-    const text = $("clientInput")?.value.trim();
-    if (!text) { toast("Please paste a client request or tap an example!"); return; }
+    const text = ($("clientInput")?.value || "").trim();
+    if (!text) {
+      toast("Please paste a client request or tap an example!");
+      return;
+    }
     if (state.busy) return;
     state.busy = true;
     $("analyzeBtn").disabled = true;
@@ -188,7 +259,10 @@
       if (!res.ok) throw new Error("API error");
       const data = await res.json();
       if (!data?.review || !data?.brief) throw new Error("Invalid schema");
-      state.analysis = { ...data, readinessScore: typeof data.readinessScore === "number" ? data.readinessScore : calcScore(data.review) };
+      state.analysis = {
+        ...data,
+        readinessScore: typeof data.readinessScore === "number" ? data.readinessScore : calcScore(data.review)
+      };
       $("engineBadge").className = "engine-badge engine-live";
       $("engineBadge").textContent = `● Live AI (${data.meta?.model || "Gemini"})`;
       toast("Analyzed with Live Gemini AI!");
@@ -201,7 +275,7 @@
       state.deliverables = (state.analysis.deliverables || []).map((d) => ({ text: String(d), done: false }));
       state.busy = false;
       $("analyzeBtn").disabled = false;
-      $("analyzeBtn").textContent = "Analyze Brief";
+      $("analyzeBtn").textContent = "Analyze Brief →";
       $("loadingState").hidden = true;
       renderAll();
       $("resultsArea").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -218,7 +292,8 @@
     const sc = state.analysis.readinessScore ?? 0;
     $("readinessScoreValue").textContent = `${sc}%`;
     $("readinessBarFill").style.width = `${sc}%`;
-    $("readinessBarFill").className = "progress-fill " + (sc >= 75 ? "score-high" : sc >= 45 ? "score-mid" : "score-low");
+    $("readinessBarFill").className =
+      "progress-fill " + (sc >= 75 ? "score-high" : sc >= 45 ? "score-mid" : "score-low");
     $("readinessSummary").textContent = `${c.confirmed} Confirmed • ${c.unclear} Unclear • ${c.missing} Missing`;
   }
 
@@ -226,11 +301,15 @@
     $("resultsArea").hidden = false;
     renderReadiness();
 
-    $("reviewList").innerHTML = (state.analysis.review || []).map((item) => {
-      const st = (item.status || "Missing").toLowerCase();
-      const q = item.quote ? `<div class="quote-box">"${esc(item.quote)}" ${item.verified ? `<span class="verified-tag">✓ Verified</span>` : ""}</div>` : "";
-      return `<div class="review-card status-${st}"><div class="row-between"><strong>${esc(item.field)}</strong><span class="badge badge-${st}">${esc(item.status)}</span></div><p class="muted small-text">${esc(item.detail)}</p>${q}</div>`;
-    }).join("");
+    $("reviewList").innerHTML = (state.analysis.review || [])
+      .map((item) => {
+        const st = (item.status || "Missing").toLowerCase();
+        const q = item.quote
+          ? `<div class="quote-box">"${esc(item.quote)}" ${item.verified ? `<span class="verified-tag">✓ Verified</span>` : ""}</div>`
+          : "";
+        return `<div class="review-card status-${st}"><div class="row-between"><strong>${esc(item.field)}</strong><span class="badge badge-${st}">${esc(item.status)}</span></div><p class="muted small-text">${esc(item.detail)}</p>${q}</div>`;
+      })
+      .join("");
 
     const b = state.analysis.brief || {};
     $("briefForm").innerHTML = FIELDS.map(({ key, label }) => {
@@ -253,7 +332,7 @@
         FIELDS.forEach((f) => {
           const val = (state.analysis.brief[f.key] || "").trim();
           if (val && !/^to be confirmed$/i.test(val)) confirmed++;
-          else if (state.analysis.review.find((r) => r.field === f.reviewField)?.status === "Unclear") unclear++;
+          else if ((state.analysis.review || []).find((r) => r.field === f.reviewField)?.status === "Unclear") unclear++;
           else missing++;
         });
         state.analysis.readinessScore = Math.round(((confirmed + unclear * 0.4) / FIELDS.length) * 100);
@@ -265,7 +344,9 @@
 
     const qs = state.analysis.questions || [];
     $("questionsList").innerHTML = qs.length
-      ? qs.map((q, i) => `<div class="question-card"><div class="row-between"><span class="badge ${q.priority === "High" ? "badge-high" : "badge-amber"}">${esc(q.priority || "Medium")} Priority</span><button type="button" class="btn btn-secondary btn-sm copy-q-btn" data-q="${i}">Copy</button></div><p>${esc(q.question)}</p></div>`).join("")
+      ? qs
+          .map((q, i) => `<div class="question-card"><div class="row-between"><span class="badge ${q.priority === "High" ? "badge-high" : "badge-amber"}">${esc(q.priority || "Medium")} Priority</span><button type="button" class="btn btn-secondary btn-sm copy-q-btn" data-q="${i}">Copy</button></div><p>${esc(q.question)}</p></div>`)
+          .join("")
       : `<p class="muted">No clarifying questions needed — all details confirmed!</p>`;
   }
 
@@ -275,11 +356,22 @@
       .join("");
   }
 
+  function addDeliverable() {
+    const input = $("newDeliverableInput");
+    const v = (input?.value || "").trim();
+    if (!v) return;
+    state.deliverables.push({ text: v, done: false });
+    input.value = "";
+    renderDeliverables();
+  }
+
+  // Event Bindings
   $("clientInput")?.addEventListener("input", updateScanner);
   $("analyzeBtn")?.addEventListener("click", analyzeBrief);
   $("clearBtn")?.addEventListener("click", () => {
     $("clientInput").value = "";
     state.analysis = null;
+    state.deliverables = [];
     $("resultsArea").hidden = true;
     updateScanner();
     toast("Cleared!");
@@ -305,15 +397,12 @@
     });
   });
 
-  $("addTermBtn")?.addEventListener("click", () => {
-    const v = $("customTermInput").value.trim().toLowerCase();
-    if (!v || state.customTerms.includes(v)) return;
-    state.customTerms.push(v);
-    localStorage.setItem("br_custom_terms", JSON.stringify(state.customTerms));
-    $("customTermInput").value = "";
-    renderCustomTerms();
-    updateScanner();
-    toast(`Added "${v}"`);
+  $("addTermBtn")?.addEventListener("click", addCustomTerm);
+  $("customTermInput")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addCustomTerm();
+    }
   });
 
   $("customTermsList")?.addEventListener("click", (e) => {
@@ -328,56 +417,82 @@
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
-      document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.id !== `tab-${btn.dataset.tab}`; });
+      document.querySelectorAll(".tab-panel").forEach((p) => {
+        p.hidden = p.id !== `tab-${btn.dataset.tab}`;
+      });
     });
   });
 
-  $("addDeliverableBtn")?.addEventListener("click", () => {
-    const v = $("newDeliverableInput").value.trim();
-    if (!v) return;
-    state.deliverables.push({ text: v, done: false });
-    $("newDeliverableInput").value = "";
-    renderDeliverables();
+  $("addDeliverableBtn")?.addEventListener("click", addDeliverable);
+  $("newDeliverableInput")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addDeliverable();
+    }
   });
 
   $("deliverablesList")?.addEventListener("change", (e) => {
     if (e.target.matches("input[type='checkbox']")) {
-      state.deliverables[Number(e.target.dataset.idx)].done = e.target.checked;
-      renderDeliverables();
+      const idx = Number(e.target.dataset.idx);
+      if (state.deliverables[idx]) {
+        state.deliverables[idx].done = e.target.checked;
+        renderDeliverables();
+      }
     }
   });
 
   $("deliverablesList")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-remove]");
-    if (btn) { state.deliverables.splice(Number(btn.dataset.remove), 1); renderDeliverables(); }
+    if (btn) {
+      state.deliverables.splice(Number(btn.dataset.remove), 1);
+      renderDeliverables();
+    }
   });
 
   $("questionsList")?.addEventListener("click", (e) => {
     const btn = e.target.closest(".copy-q-btn");
-    if (btn) navigator.clipboard.writeText(state.analysis.questions[Number(btn.dataset.q)].question).then(() => toast("Question copied!"));
+    const q = state.analysis?.questions?.[Number(btn?.dataset.q)];
+    if (q) copyText(q.question, "Question copied!");
   });
 
   $("copyEmailBtn")?.addEventListener("click", () => {
-    const qs = (state.analysis?.questions || []).map((q, i) => `${i + 1}. ${q.question}`).join("\n");
-    navigator.clipboard.writeText(`Hi,\n\nThanks for sharing the project details! Before we lock in the scope, could you clarify:\n\n${qs}\n\nBest regards,`).then(() => toast("Client email copied!"));
+    if (!state.analysis) return;
+    const qs = (state.analysis.questions || []).map((q, i) => `${i + 1}. ${q.question}`).join("\n");
+    copyText(
+      `Hi,\n\nThanks for sharing the project details! Before we lock in the scope, could you clarify:\n\n${qs}\n\nBest regards,`,
+      "Client email copied!"
+    );
   });
 
   $("exportMdBtn")?.addEventListener("click", () => {
-    const b = state.analysis?.brief || {};
+    if (!state.analysis) return;
+    const b = state.analysis.brief || {};
     const md = [
-      `# Project Brief — BriefReady (${state.analysis.readinessScore}% Ready)`, "",
-      ...FIELDS.map((f) => `- **${f.label}:** ${b[f.key] || "To be confirmed"}`), "",
-      "## Deliverables", ...state.deliverables.map((d) => `- [${d.done ? "x" : " "}] ${d.text}`), "",
-      "## Client Questions", ...(state.analysis.questions || []).map((q, i) => `${i + 1}. [${q.priority}] ${q.question}`)
+      `# Project Brief — BriefReady (${state.analysis.readinessScore}% Ready)`,
+      "",
+      ...FIELDS.map((f) => `- **${f.label}:** ${b[f.key] || "To be confirmed"}`),
+      "",
+      "## Deliverables",
+      ...state.deliverables.map((d) => `- [${d.done ? "x" : " "}] ${d.text}`),
+      "",
+      "## Client Questions",
+      ...(state.analysis.questions || []).map((q, i) => `${i + 1}. [${q.priority}] ${q.question}`)
     ].join("\n");
+    const url = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
+    a.href = url;
     a.download = "BriefReady-Brief.md";
+    document.body.appendChild(a);
     a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
     toast("Downloaded Markdown!");
   });
 
-  $("exportPdfBtn")?.addEventListener("click", () => window.print());
+  $("exportPdfBtn")?.addEventListener("click", () => {
+    if (!state.analysis) return;
+    window.print();
+  });
 
   initTheme();
   renderCustomTerms();
