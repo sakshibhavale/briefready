@@ -1,200 +1,375 @@
-(() => {
-  "use strict";
+const SAMPLES = {
+  website:
+    "Hey! We need a modern website for our bakery ASAP. Keep it simple and clean, with a menu page and a contact form. We want it to look great on phones too. Let us know when you can start!",
+  app:
+    "Hi, looking for a developer to build a fast fitness tracking app for our gym members. Users should be able to log workouts and view weekly progress. Make the UI super intuitive and sleek. Budget is flexible, need it done quickly.",
+  redesign:
+    "We want to redesign our existing Shopify store to boost sales. Currently the checkout feels clunky and product pages need better layout. We'll share the brand logo later. Hoping to launch before next month's sale."
+};
 
-  // ---------------------------------------------------------------------------
-  // 1. Constants, Default Vague Terms & Example Briefs
-  // ---------------------------------------------------------------------------
-  const DEFAULT_VAGUE_TERMS = [
-    "modern", "clean", "simple", "nice", "great", "awesome", "cool",
-    "fast", "asap", "soon", "quick", "easy", "user-friendly", "intuitive",
-    "professional", "sleek", "premium", "affordable", "reasonable",
-    "flexible", "scalable", "etc", "stuff", "things", "something like"
+const VAGUE_TERMS = [
+  "modern", "simple", "clean", "asap", "quickly", "fast", "soon",
+  "sleek", "intuitive", "great", "better", "flexible", "nice",
+  "professional", "user-friendly", "clunky", "minimal", "stylish"
+];
+
+const clientInput = document.getElementById("clientInput");
+const analyzeBtn = document.getElementById("analyzeBtn");
+const clearBtn = document.getElementById("clearBtn");
+const statusText = document.getElementById("statusText");
+const workspace = document.getElementById("workspace");
+
+const highlightedOriginal = document.getElementById("highlightedOriginal");
+const vagueCountBadge = document.getElementById("vagueCountBadge");
+const vagueTermsList = document.getElementById("vagueTermsList");
+const verificationSummary = document.getElementById("verificationSummary");
+
+const countConfirmed = document.getElementById("countConfirmed");
+const countUnclear = document.getElementById("countUnclear");
+const countMissing = document.getElementById("countMissing");
+const reviewItems = document.getElementById("reviewItems");
+
+const editableBrief = document.getElementById("editableBrief");
+const deliverablesList = document.getElementById("deliverablesList");
+const questionsList = document.getElementById("questionsList");
+
+const copyBriefBtn = document.getElementById("copyBriefBtn");
+const copyQuestionsBtn = document.getElementById("copyQuestionsBtn");
+
+// Sample buttons
+document.querySelectorAll(".btn-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.sample;
+    if (SAMPLES[key]) {
+      clientInput.value = SAMPLES[key];
+      statusText.textContent = "Sample loaded. Click 'Analyze Request' to review.";
+    }
+  });
+});
+
+// Tabs
+document.querySelectorAll(".tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+    document.querySelectorAll(".tab-content").forEach((c) => c.classList.remove("active"));
+    tab.classList.add("active");
+    document.getElementById(`tab-${tab.dataset.tab}`).classList.add("active");
+  });
+});
+
+// Clear
+clearBtn.addEventListener("click", () => {
+  clientInput.value = "";
+  workspace.classList.add("hidden");
+  statusText.textContent = "Cleared. Paste a client request to begin.";
+});
+
+// Analyze
+analyzeBtn.addEventListener("click", async () => {
+  const rawText = clientInput.value.trim();
+  if (!rawText) {
+    statusText.textContent = "Please paste a client request first.";
+    return;
+  }
+
+  analyzeBtn.disabled = true;
+  analyzeBtn.textContent = "Analyzing...";
+  statusText.textContent = "Running source-grounded analysis & quote verification...";
+
+  let result = null;
+  let usedFallback = false;
+
+  try {
+    const res = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: rawText })
+    });
+    if (!res.ok) throw new Error("API error");
+    result = await res.json();
+    if (!result || !Array.isArray(result.review)) throw new Error("Invalid schema");
+  } catch (err) {
+    usedFallback = true;
+    result = runLocalFallback(rawText);
+  }
+
+  renderResults(rawText, result, usedFallback);
+  analyzeBtn.disabled = false;
+  analyzeBtn.textContent = "Analyze Request";
+});
+
+// Escape HTML
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// Detect vague terms in original text
+function detectVagueTerms(text) {
+  const found = [];
+  VAGUE_TERMS.forEach((term) => {
+    const regex = new RegExp(`\\b${term}\\b`, "i");
+    if (regex.test(text)) found.push(term);
+  });
+  return found;
+}
+
+// Highlight vague terms in original text
+function highlightText(text, vagueFound) {
+  let safe = escapeHtml(text);
+  vagueFound.forEach((term) => {
+    const regex = new RegExp(`\\b(${term})\\b`, "gi");
+    safe = safe.replace(regex, `<mark class="vague-mark">$1</mark>`);
+  });
+  return safe;
+}
+
+// Programmatic substring verification (prevents AI hallucinations)
+function verifyQuotes(rawText, reviewArr) {
+  const lowerRaw = rawText.toLowerCase();
+  let verifiedCount = 0;
+  let flaggedCount = 0;
+
+  const verifiedReview = reviewArr.map((item) => {
+    const quote = (item.quote || "").trim();
+    if (item.status === "Missing" || !quote) {
+      return { ...item, quoteVerified: true };
+    }
+    const exists = lowerRaw.includes(quote.toLowerCase());
+    if (exists) {
+      verifiedCount++;
+      return { ...item, quoteVerified: true };
+    } else {
+      flaggedCount++;
+      return {
+        ...item,
+        quoteVerified: false,
+        quote: ""
+      };
+    }
+  });
+
+  return { verifiedReview, verifiedCount, flaggedCount };
+}
+
+function renderResults(rawText, data, usedFallback) {
+  workspace.classList.remove("hidden");
+
+  // 1. Left Panel: Original + Vague Terms
+  const vagueFound = detectVagueTerms(rawText);
+  highlightedOriginal.innerHTML = highlightText(rawText, vagueFound);
+  vagueCountBadge.textContent = `${vagueFound.length} vague term${vagueFound.length === 1 ? "" : "s"}`;
+
+  vagueTermsList.innerHTML = vagueFound.length
+    ? vagueFound.map((t) => `<span class="vague-tag">Flagged: "${escapeHtml(t)}"</span>`).join("")
+    : `<span class="label-muted">No common vague terms detected.</span>`;
+
+  // 2. Verify Quotes
+  const { verifiedReview, verifiedCount, flaggedCount } = verifyQuotes(rawText, data.review || []);
+  verificationSummary.innerHTML = `
+    <strong>Quote Verification:</strong> ${verifiedCount} exact quote(s) verified in original text.
+    ${flaggedCount > 0 ? `${flaggedCount} unverified quote(s) stripped to prevent hallucination.` : "Zero hallucinations detected."}
+    ${usedFallback ? "<br><em>Mode: Deterministic Rule-Checker (Offline/Fallback)</em>" : "<br><em>Mode: Gemini AI + Deterministic Rule-Checker</em>"}
+  `;
+
+  // 3. Tab 1: Structured Review
+  let cConf = 0, cUnc = 0, cMiss = 0;
+  reviewItems.innerHTML = verifiedReview
+    .map((item) => {
+      const st = (item.status || "Missing").toLowerCase();
+      if (st === "confirmed") cConf++;
+      else if (st === "unclear") cUnc++;
+      else cMiss++;
+
+      const pillClass =
+        st === "confirmed" ? "pill-confirmed" : st === "unclear" ? "pill-unclear" : "pill-missing";
+
+      return `
+        <div class="review-item">
+          <div class="review-item-head">
+            <span class="review-field">${escapeHtml(item.field || "Detail")}</span>
+            <span class="pill ${pillClass}">${escapeHtml(item.status || "Missing")}</span>
+          </div>
+          <div class="review-detail">${escapeHtml(item.detail || "")}</div>
+          ${
+            item.quote
+              ? `<div class="review-quote">"${escapeHtml(item.quote)}" ✓ Verified</div>`
+              : ""
+          }
+        </div>
+      `;
+    })
+    .join("");
+
+  countConfirmed.textContent = `${cConf} Confirmed`;
+  countUnclear.textContent = `${cUnc} Unclear`;
+  countMissing.textContent = `${cMiss} Missing`;
+
+  // 4. Tab 2: Editable Brief & Checklist
+  const brief = data.brief || {};
+  const briefFields = [
+    { key: "projectGoal", label: "Project Goal" },
+    { key: "targetUsers", label: "Target Users / Audience" },
+    { key: "confirmedFeatures", label: "Confirmed Pages / Features" },
+    { key: "designStyle", label: "Design & Brand Requirements" },
+    { key: "contentOwnership", label: "Content & Asset Ownership" },
+    { key: "timeline", label: "Timeline & Deadline" },
+    { key: "budget", label: "Budget & Constraints" },
+    { key: "definitionOfDone", label: "Definition of Done / Acceptance Criteria" }
   ];
 
-  const EXAMPLES = {
-    website: {
-      template: "web-dev",
-      text: "Hi! We need a modern, clean website for our boutique coffee roastery in Pune. It should look premium and be super easy to use. We want a home page, about us, and a menu/shop section where customers can order beans online. Need it launched ASAP before next month's festival. Let's keep the budget reasonable."
-    },
-    mobile: {
-      template: "mobile-app",
-      text: "Looking to build a simple mobile app for college students to track attendance and share notes. Should work smoothly and have a cool UI. Students should be able to log in with college email, upload PDFs, and get reminders. We haven't finalized the budget yet, maybe around 40k-50k INR, and we want it live in 6 weeks."
-    },
-    ecommerce: {
-      template: "web-dev",
-      text: "We want to redesign our existing handmade jewelry store to make it look more professional and fast. Currently checkout is confusing. We need product filtering by price and material, Razorpay payment integration, and WhatsApp order notifications. We already have all product photos ready. Target launch is 15 February. Budget is 60,000 INR."
-    },
-    branding: {
-      template: "branding",
-      text: "Starting a new eco-friendly skincare brand called Verdant. We need a fresh, minimalist logo and complete brand identity that feels trustworthy and luxurious. Need colors, fonts, and packaging stuff for Instagram and boxes. Would love to see some concepts soon!"
-    }
-  };
+  editableBrief.innerHTML = briefFields
+    .map(({ key, label }) => {
+      const val = brief[key] && String(brief[key]).trim() ? brief[key] : "To be confirmed";
+      return `
+        <div class="brief-field">
+          <label for="bf-${key}">${label}</label>
+          <input type="text" id="bf-${key}" data-label="${label}" value="${escapeHtml(val)}" />
+        </div>
+      `;
+    })
+    .join("");
 
-  const BRIEF_FIELDS = [
-    { key: "projectGoal", label: "Project Goal", reviewField: "Project Goal" },
-    { key: "targetUsers", label: "Target Users", reviewField: "Target Users" },
-    { key: "confirmedFeatures", label: "Pages & Features", reviewField: "Pages & Features" },
-    { key: "designStyle", label: "Design & Style", reviewField: "Design & Style" },
-    { key: "contentOwnership", label: "Content & Assets", reviewField: "Content & Assets" },
-    { key: "timeline", label: "Timeline", reviewField: "Timeline" },
-    { key: "budget", label: "Budget", reviewField: "Budget" },
-    { key: "definitionOfDone", label: "Definition of Done", reviewField: "Definition of Done" }
+  const deliverables = Array.isArray(data.deliverables) && data.deliverables.length
+    ? data.deliverables
+    : ["Confirm final scope & deliverables with client"];
+
+  deliverablesList.innerHTML = deliverables
+    .map(
+      (d) => `
+      <li>
+        <input type="checkbox" />
+        <span contenteditable="true">${escapeHtml(d)}</span>
+      </li>
+    `
+    )
+    .join("");
+
+  // 5. Tab 3: Prioritised Questions
+  const questions = Array.isArray(data.questions) && data.questions.length
+    ? data.questions
+    : [{ priority: "High", question: "Could you share the exact list of required pages/features and your target launch date?" }];
+
+  questionsList.innerHTML = questions
+    .map((q) => {
+      const isHigh = String(q.priority || "").toLowerCase() === "high";
+      return `
+        <li>
+          <span class="q-priority ${isHigh ? "q-high" : "q-med"}">${escapeHtml(q.priority || "High")}</span>
+          <span>${escapeHtml(q.question || q)}</span>
+        </li>
+      `;
+    })
+    .join("");
+
+  statusText.textContent = "Analysis complete! Review tabs on the right or edit any brief field.";
+}
+
+// Copy Brief
+copyBriefBtn.addEventListener("click", () => {
+  const lines = ["PROJECT BRIEF (Generated via BriefReady)", "========================================"];
+  editableBrief.querySelectorAll("input").forEach((inp) => {
+    lines.push(`${inp.dataset.label}: ${inp.value}`);
+  });
+  lines.push("", "DELIVERABLES CHECKLIST:");
+  deliverablesList.querySelectorAll("li span").forEach((sp) => {
+    lines.push(`- [ ] ${sp.textContent.trim()}`);
+  });
+  navigator.clipboard.writeText(lines.join("\n"));
+  copyBriefBtn.textContent = "Copied!";
+  setTimeout(() => (copyBriefBtn.textContent = "Copy Brief"), 1800);
+});
+
+// Copy Questions
+copyQuestionsBtn.addEventListener("click", () => {
+  const lines = [
+    "Hi! Thanks for sharing the project details. Before we finalize the scope and timeline, could you please clarify a few quick points?",
+    ""
+  ];
+  questionsList.querySelectorAll("li").forEach((li, idx) => {
+    const qText = li.querySelector("span:last-child").textContent.trim();
+    lines.push(`${idx + 1}. ${qText}`);
+  });
+  navigator.clipboard.writeText(lines.join("\n"));
+  copyQuestionsBtn.textContent = "Copied!";
+  setTimeout(() => (copyQuestionsBtn.textContent = "Copy Questions for Client"), 1800);
+});
+
+// Deterministic Local Fallback (ensures app never crashes even without API key)
+function runLocalFallback(text) {
+  const vagueFound = detectVagueTerms(text);
+  const lower = text.toLowerCase();
+
+  const review = [
+    {
+      field: "Project Type & Goal",
+      status: "Confirmed",
+      detail: "Client described the core project request in their message.",
+      quote: text.split(/[.!?]/)[0].trim().slice(0, 90)
+    },
+    {
+      field: "Design & Subjective Terms",
+      status: vagueFound.length ? "Unclear" : "Missing",
+      detail: vagueFound.length
+        ? `Contains subjective/vague terms (${vagueFound.join(", ")}) that need concrete examples.`
+        : "No visual style or design references provided.",
+      quote: vagueFound[0] || ""
+    },
+    {
+      field: "Timeline & Deadline",
+      status: /asap|quickly|soon|next month|week/i.test(lower) ? "Unclear" : "Missing",
+      detail: /asap|quickly|soon|next month|week/i.test(lower)
+        ? "Urgency is mentioned without a fixed calendar date."
+        : "No target launch date or milestone schedule mentioned.",
+      quote: (text.match(/asap|quickly|soon|next month/i) || [""])[0]
+    },
+    {
+      field: "Budget & Pricing Constraints",
+      status: /budget|cost|price|\$|₹/i.test(lower) ? "Unclear" : "Missing",
+      detail: /budget|cost|price|\$|₹/i.test(lower)
+        ? "Budget is referenced but no exact range is stated."
+        : "No budget range or billing model mentioned.",
+      quote: (text.match(/budget[^.!?]*/i) || [""])[0]
+    },
+    {
+      field: "Content & Asset Ownership",
+      status: /logo|content|copy|images|text/i.test(lower) ? "Unclear" : "Missing",
+      detail: "Unclear who will provide final copy, images, and brand assets.",
+      quote: (text.match(/logo[^.!?]*/i) || [""])[0]
+    },
+    {
+      field: "Definition of Done / Acceptance Criteria",
+      status: "Missing",
+      detail: "No measurable sign-off or launch criteria stated.",
+      quote: ""
+    }
   ];
 
-  // ---------------------------------------------------------------------------
-  // 2. Application State
-  // ---------------------------------------------------------------------------
-  const state = {
-    template: "general",
-    customVagueTerms: JSON.parse(localStorage.getItem("br_custom_terms") || "[]"),
-    analysis: null, // { review, brief, deliverables, questions, readinessScore, meta }
-    deliverables: [], // [{ text, done }]
-    activeTab: "review",
-    isAnalyzing: false
+  return {
+    review,
+    brief: {
+      projectGoal: text.split(/[.!?]/)[0].trim(),
+      targetUsers: "To be confirmed",
+      confirmedFeatures: "To be confirmed (verify exact list with client)",
+      designStyle: "To be confirmed",
+      contentOwnership: "To be confirmed",
+      timeline: "To be confirmed",
+      budget: "To be confirmed",
+      definitionOfDone: "To be confirmed"
+    },
+    deliverables: [
+      "Finalized scope & requirements sign-off",
+      "Core implementation based on confirmed features",
+      "Client review & handoff (criteria to be confirmed)"
+    ],
+    questions: [
+      { priority: "High", question: "What is the exact list of pages or features required for launch?" },
+      { priority: "High", question: "Do you have a specific target launch date and budget range in mind?" },
+      { priority: "Medium", question: "Who will provide the final text, images, and brand assets (logo, colors)?" },
+      { priority: "Medium", question: "Could you share 1–2 reference websites or apps that match the look you want?" }
+    ]
   };
-
-  // ---------------------------------------------------------------------------
-  // 3. DOM Elements Helper
-  // ---------------------------------------------------------------------------
-  const $ = (id) => document.getElementById(id);
-
-  const els = {
-    themeToggle: $("themeToggle"),
-    engineBadge: $("engineBadge"),
-    clientInput: $("clientInput"),
-    charCount: $("charCount"),
-    analyzeBtn: $("analyzeBtn"),
-    clearBtn: $("clearBtn"),
-    customTermInput: $("customTermInput"),
-    addTermBtn: $("addTermBtn"),
-    customTermsList: $("customTermsList"),
-    highlightBox: $("highlightBox"),
-    vagueCount: $("vagueCount"),
-    emptyState: $("emptyState"),
-    loadingState: $("loadingState"),
-    resultsArea: $("resultsArea"),
-    readinessScoreValue: $("readinessScoreValue"),
-    readinessBarFill: $("readinessBarFill"),
-    readinessSummary: $("readinessSummary"),
-    copyEmailBtn: $("copyEmailBtn"),
-    exportMdBtn: $("exportMdBtn"),
-    exportPdfBtn: $("exportPdfBtn"),
-    reviewList: $("reviewList"),
-    briefForm: $("briefForm"),
-    deliverablesList: $("deliverablesList"),
-    newDeliverableInput: $("newDeliverableInput"),
-    addDeliverableBtn: $("addDeliverableBtn"),
-    questionsList: $("questionsList"),
-    toastContainer: $("toastContainer")
-  };
-
-  // ---------------------------------------------------------------------------
-  // 4. Utilities
-  // ---------------------------------------------------------------------------
-  function escapeHtml(str = "") {
-    return String(str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
-
-  function escapeRegex(str = "") {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  }
-
-  function showToast(message, type = "info") {
-    if (!els.toastContainer) return;
-    const toast = document.createElement("div");
-    toast.className = `toast toast-${type}`;
-    toast.textContent = message;
-    els.toastContainer.appendChild(toast);
-    requestAnimationFrame(() => toast.classList.add("show"));
-    setTimeout(() => {
-      toast.classList.remove("show");
-      setTimeout(() => toast.remove(), 250);
-    }, 2800);
-  }
-
-  function getAllVagueTerms() {
-    const merged = new Set([
-      ...DEFAULT_VAGUE_TERMS,
-      ...state.customVagueTerms.map((t) => t.toLowerCase())
-    ]);
-    return Array.from(merged).sort((a, b) => b.length - a.length);
-  }
-
-  // ---------------------------------------------------------------------------
-  // 5. Theme Management
-  // ---------------------------------------------------------------------------
-  function initTheme() {
-    const saved = localStorage.getItem("br_theme") || "light";
-    document.documentElement.setAttribute("data-theme", saved);
-    updateThemeIcon(saved);
-  }
-
-  function toggleTheme() {
-    const current = document.documentElement.getAttribute("data-theme") || "light";
-    const next = current === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
-    localStorage.setItem("br_theme", next);
-    updateThemeIcon(next);
-  }
-
-  function updateThemeIcon(theme) {
-    if (!els.themeToggle) return;
-    els.themeToggle.textContent = theme === "dark" ? "☀️ Light" : "🌙 Dark";
-  }
-
-  // ---------------------------------------------------------------------------
-  // 6. Vague Term Highlighting & Custom Rules
-  // ---------------------------------------------------------------------------
-  function renderCustomTerms() {
-    if (!els.customTermsList) return;
-    if (state.customVagueTerms.length === 0) {
-      els.customTermsList.innerHTML = `<span class="muted-hint">No custom terms added yet.</span>`;
-      return;
-    }
-    els.customTermsList.innerHTML = state.customVagueTerms
-      .map(
-        (term) => `
-        <span class="term-chip">
-          ${escapeHtml(term)}
-          <button type="button" class="remove-term-btn" data-term="${escapeHtml(term)}" aria-label="Remove ${escapeHtml(term)}">×</button>
-        </span>`
-      )
-      .join("");
-  }
-
-  function addCustomTerm() {
-    const raw = (els.customTermInput?.value || "").trim().toLowerCase();
-    if (!raw) return;
-    if (state.customVagueTerms.includes(raw) || DEFAULT_VAGUE_TERMS.includes(raw)) {
-      showToast(`"${raw}" is already tracked.`, "info");
-      els.customTermInput.value = "";
-      return;
-    }
-    state.customVagueTerms.push(raw);
-    localStorage.setItem("br_custom_terms", JSON.stringify(state.customVagueTerms));
-    els.customTermInput.value = "";
-    renderCustomTerms();
-    updateHighlightPreview();
-    showToast(`Added custom vague term: "${raw}"`, "success");
-  }
-
-  function removeCustomTerm(term) {
-    state.customVagueTerms = state.customVagueTerms.filter((t) => t !== term);
-    localStorage.setItem("br_custom_terms", JSON.stringify(state.customVagueTerms));
-    renderCustomTerms();
-    updateHighlightPreview();
-  }
-
-  function updateHighlightPreview() {
-    const text = els.clientInput?.value || "";
-    if (els.charCount) els.charCount.textContent = `${text.length} / 8,000`;
-
-    if (!els.highlightBox) return;
-    if (!text.trim()) {
-      els.highlightBox.innerHTML = `<span class="muted-hint">Vague or subjective terms will be highlighted here automatically...</span>`;
-      if (els.vagueCount) els.vagueCount.textContent = "0 vague
+}
