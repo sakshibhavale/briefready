@@ -162,35 +162,79 @@
 
   function runFallback(text, template) {
     const sents = text.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
-    const find = (re) => {
+    const find = (re, excludeRe = null) => {
       for (const s of sents) {
+        if (excludeRe && excludeRe.test(s)) continue;
         const m = s.match(re);
         if (m) return { s: s.trim(), m: m[0] };
       }
       return null;
     };
+    const findSmart = (labelRe, keywordRe, excludeRe = null) =>
+      find(labelRe) || find(keywordRe, excludeRe);
 
-    const goal = find(/\b(build|create|redesign|website|app|store|brand|logo|launch)\b/i);
-    const users = find(/\b(customers?|students?|users?|clients?|buyers?|shoppers?)\b/i);
-    const feat = find(/\b(page|login|log in|checkout|payment|filter|upload|reminder|menu|shop|notification|packaging|colors|fonts)\b/i);
-    const style = find(/\b(modern|clean|minimalist|premium|simple|cool|professional|luxurious|fresh)\b/i);
-    const content = find(/\b(photos?|copy|text|content|images?|assets?|pdfs?)\b/i);
-    const time = find(/\b(\d+\s*(weeks?|days?|months?)|asap|soon|february|january|march|next month|deadline|launch)\b/i);
-    const budget = find(/\b(₹|\$|inr|usd|rs\.?|budget|\d+k|\d{2,3},000|reasonable|affordable)\b/i);
-    const done = find(/\b(live|launched|approved|acceptance|criteria|testing|deployed)\b/i);
+    const goal = findSmart(
+      /^\s*project goal\s*:/i,
+      /\b(build|create|redesign|website|app|store|brand|logo|launch)\b/i
+    );
+    const users = findSmart(
+      /^\s*target users\s*:/i,
+      /\b(customers?|students?|users?|clients?|buyers?|shoppers?|patients?)\b/i
+    );
+    const feat = findSmart(
+      /^\s*(required\s+)?pages\s*(and|&)\s*features\s*:/i,
+      /\b(page|login|log in|checkout|payment|filter|upload|reminder|menu|shop|notification|packaging|colors|fonts|booking)\b/i
+    );
 
-    const vagueTime = time && /\b(asap|soon|next month)\b/i.test(time.m);
-    const vagueBudget = budget && /\b(reasonable|affordable|haven't finalized|maybe)\b/i.test(budget.s);
+    const concreteStyle = find(
+      /(#[0-9a-f]{3,6}\b|brand guideline|figma|wireframe|style guide|reference (site|link)|https?:\/\/)/i,
+      /^\s*(project goal|target users|content|timeline|budget|definition of done)\s*:/i
+    );
+    const vagueStyle = find(/\b(modern|clean|minimalist|premium|simple|cool|professional|luxurious|fresh)\b/i);
+    const style = concreteStyle || vagueStyle;
+    const styleConfirmed = Boolean(concreteStyle);
+
+    const content = findSmart(
+      /^\s*content\s*(and|&)\s*assets\s*:/i,
+      /\b(photos?|copy|text|content|images?|assets?|pdfs?|svg logo|domain|hosting)\b/i
+    );
+    const time = findSmart(
+      /^\s*timeline\s*:/i,
+      /\b(\d+\s*(weeks?|days?|months?)|asap|soon|january|february|march|april|may|june|july|august|september|october|november|december|next month|deadline|launch)\b/i
+    );
+    const budget = findSmart(
+      /^\s*budget\s*:/i,
+      /\b(₹|\$|inr|usd|rs\.?|budget|\d+k|\d{2,3},000|reasonable|affordable)\b/i
+    );
+
+    const doneLabel = find(/^\s*(definition of done|acceptance criteria|sign-off criteria)\s*:/i);
+    const explicitDone =
+      doneLabel ||
+      find(
+        /\b(acceptance criteria|sign-off|written acceptance|revision rounds?|cross-browser testing)\b/i,
+        /^\s*(timeline|budget|project goal)\s*:/i
+      );
+    const partialDone = find(
+      /\b(live|launched|deployed|testing)\b/i,
+      /^\s*(timeline|budget|project goal)\s*:/i
+    );
+    const done = explicitDone || partialDone;
+    const doneConfirmed = Boolean(explicitDone);
+
+    const vagueTime = time && /\b(asap|soon|next month|tbd|to be decided)\b/i.test(time.s);
+    const vagueBudget =
+      budget &&
+      /\b(reasonable|affordable|haven't finalized|maybe|flexible|no fixed budget|tbd|to be decided)\b/i.test(budget.s);
 
     const review = [
       { field: "Project Goal", status: goal ? "Confirmed" : "Missing", detail: goal ? "Core objective is stated." : "No clear project goal found.", quote: goal ? goal.s : "", verified: Boolean(goal) },
       { field: "Target Users", status: users ? "Confirmed" : "Missing", detail: users ? "Target audience is referenced." : "Target users are not specified.", quote: users ? users.s : "", verified: Boolean(users) },
       { field: "Pages & Features", status: feat ? "Confirmed" : "Missing", detail: feat ? "Key features or pages mentioned." : "No concrete features listed.", quote: feat ? feat.s : "", verified: Boolean(feat) },
-      { field: "Design & Style", status: style ? "Unclear" : "Missing", detail: style ? "Subjective adjectives used without visual references." : "No design direction provided.", quote: style ? style.s : "", verified: Boolean(style) },
+      { field: "Design & Style", status: !style ? "Missing" : styleConfirmed ? "Confirmed" : "Unclear", detail: !style ? "No design direction provided." : styleConfirmed ? "Concrete design specs or references provided." : "Subjective adjectives used without visual references.", quote: style ? style.s : "", verified: Boolean(style) },
       { field: "Content & Assets", status: content ? "Confirmed" : "Missing", detail: content ? "Content/asset availability mentioned." : "Unclear who provides copy, images, or logos.", quote: content ? content.s : "", verified: Boolean(content) },
       { field: "Timeline", status: !time ? "Missing" : vagueTime ? "Unclear" : "Confirmed", detail: !time ? "No deadline stated." : vagueTime ? "Timeline is vague without a fixed date." : "Concrete timeline stated.", quote: time ? time.s : "", verified: Boolean(time) },
       { field: "Budget", status: !budget ? "Missing" : vagueBudget ? "Unclear" : "Confirmed", detail: !budget ? "No budget mentioned." : vagueBudget ? "Budget is subjective or unfinalized." : "Budget figure stated.", quote: budget ? budget.s : "", verified: Boolean(budget) },
-      { field: "Definition of Done", status: done ? "Unclear" : "Missing", detail: done ? "Launch mentioned, but sign-off criteria missing." : "No acceptance criteria or revision limits defined.", quote: done ? done.s : "", verified: Boolean(done) }
+      { field: "Definition of Done", status: !done ? "Missing" : doneConfirmed ? "Confirmed" : "Unclear", detail: !done ? "No acceptance criteria or revision limits defined." : doneConfirmed ? "Acceptance criteria, testing, or sign-off terms are stated." : "Launch mentioned, but sign-off criteria missing.", quote: done ? done.s : "", verified: Boolean(done) }
     ];
 
     const val = (f) => {
