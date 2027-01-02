@@ -1,5 +1,5 @@
-const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
-const REQUEST_TIMEOUT_MS = 4500;
+const MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash"];
+const REQUEST_TIMEOUT_MS = 9000;
 
 const TEMPLATE_GUIDANCE = {
   general: "Standard software/digital project scoping.",
@@ -45,13 +45,13 @@ async function callGemini({ model, apiKey, prompt }) {
         signal: controller.signal
       }
     );
-    if (!res.ok) return { ok: false, status: res.status, error: await res.text() };
+    if (!res.ok) return { ok: false, model, status: res.status, error: (await res.text()).slice(0, 300) };
     const data = await res.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
     const parsed = JSON.parse(raw.replace(/```json|```/g, "").trim());
     return { ok: true, data: parsed, model };
   } catch (err) {
-    return { ok: false, status: err.name === "AbortError" ? 504 : 500, error: err.message };
+    return { ok: false, model, status: err.name === "AbortError" ? 504 : 500, error: err.message };
   } finally {
     clearTimeout(timer);
   }
@@ -66,7 +66,9 @@ export default async function handler(req, res) {
   }
 
   const { text, template = "general", customVagueTerms = [] } = body || {};
-  if (!text || typeof text !== "string" || !text.trim()) return res.status(400).json({ error: "Client request text is required." });
+  if (!text || typeof text !== "string" || !text.trim()) {
+    return res.status(400).json({ error: "Client request text is required." });
+  }
 
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) return res.status(500).json({ error: "GEMINI_API_KEY is not configured." });
@@ -96,6 +98,7 @@ CLIENT REQUEST:
 ${text}
 """`;
 
+  const errors = [];
   for (const model of MODELS) {
     const result = await callGemini({ model, apiKey, prompt });
     if (result.ok) {
@@ -107,7 +110,9 @@ ${text}
         meta: { engine: "gemini", model: result.model, template }
       });
     }
+    errors.push({ model: result.model, status: result.status, error: result.error });
   }
 
-  return res.status(502).json({ error: "Gemini API failed" });
+  console.error("Gemini API errors:", errors);
+  return res.status(502).json({ error: "Gemini API failed", details: errors });
 }
