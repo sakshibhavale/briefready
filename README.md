@@ -1,4 +1,4 @@
-# briefready
+# BriefReady
 
 Turn messy client messages into a clear project brief before you start working.
 
@@ -24,7 +24,7 @@ From there, BriefReady:
 There are also four templates (General, Web Dev, Mobile App, and Branding) so the review pays closer attention to the details that matter for that type of project.
 
 ## How the AI part works
-On the screen, the live mode is called **AI Agent Krishna**. Behind the scenes, it calls a Vercel serverless function (`/api/analyze`) that talks to the Google Gemini API (`gemini-3.5-flash-lite`, with `gemini-2.5-flash` as a backup if the first call fails).
+On the screen, the live mode is called **AI Agent Krishna**. Behind the scenes, it calls a Vercel serverless function (`/api/analyze`) that talks to the Google Gemini API (`gemini-3.5-flash-lite`).
 
 Every quote the model marks as Confirmed or Unclear gets verified against the text you pasted. If the API call fails or hits a limit, the app falls back to a built-in client-side Rule-Checker Mode so you still get a usable breakdown instead of a broken page.
 
