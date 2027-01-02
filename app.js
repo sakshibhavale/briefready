@@ -308,7 +308,7 @@
         readinessScore: typeof data.readinessScore === "number" ? data.readinessScore : calcScore(data.review)
       };
       $("engineBadge").className = "engine-badge engine-live";
-      $("engineBadge").textContent = `● Live AI (${data.meta?.model || "Gemini"})`;
+      $("engineBadge").textContent = "● AI Agent Krishna";
       toast("Analyzed with Live Gemini AI!");
     } catch {
       state.analysis = runFallback(text, state.template);
